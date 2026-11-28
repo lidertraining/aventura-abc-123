@@ -2159,6 +2159,7 @@ function startGame(track){
   state.track = track; state.practice = false; state.reinf = null; state.lastReinf = false;
   state.levelErrors = 0; state.reviewSuggested = false; state.streak = 0; state.recent = [];
   state.sawDkey = false; state.fastPassed = false; state.reviews = 0;
+  state.vq = null; state.vseen = []; /* v3.39 — aulinha de vocabulário */
   /* v3.37 — primeira jogada do dia: bônus crescente pela sequência 🔥 */
   const ds = dayStreakHit(p);
   if(ds.first){
@@ -2189,6 +2190,7 @@ function startPractice(track, lv){
   state.track = track; state.practice = true; state.practiceLv = lv; state.reinf = null; state.lastReinf = false;
   state.levelErrors = 0; state.reviewSuggested = false; state.streak = 0; state.practiceProg = 0; state.recent = [];
   state.sawDkey = false; state.fastPassed = false;
+  state.vq = null; state.vseen = []; /* v3.39 */
   showScreen("screen-game");
   updateGameHUD();
   const g = goalFor(track, lv);
@@ -2221,8 +2223,14 @@ function nextQuestion(){
   $("#feedback").textContent = ""; $("#feedback").className = "";
   let q;
   const queue = state.practice? null : reinfQ(state.track);
+  /* v3.39 — cobrança da aulinha: as 3 palavrinhas recém-ensinadas vêm primeiro,
+     já embaralhadas (quem acabou de ter aula mostra na hora que aprendeu) */
+  if(!state.practice && state.vq && state.vq.length){
+    q = vocabQuizQ(state.track, state.vq.shift());
+    state.lastReinf = true; /* a próxima depois da cobrança é uma questão nova */
+  }
   /* alterna: 1 questão de reforço, 1 nova — assim a lição errada volta logo, misturada */
-  if(queue && queue.length && !state.lastReinf){
+  else if(queue && queue.length && !state.lastReinf){
     state.reinf = queue[0];
     if(state.reinf.left > 0){ /* fase 1: a MESMA questão */
       q = JSON.parse(JSON.stringify(state.reinf.q));
@@ -2874,7 +2882,24 @@ function onWrong(said){
     parts.push(ptT(pick(MOVE_ON)));
     /* garante que a PRÓXIMA é uma pergunta nova — a errada só volta depois, misturada */
     state.lastReinf = true;
-    speak(parts, ()=> setTimeout(nextQuestion, 700));
+    /* v3.39 — errou palavra de inglês/alemão → aulinha relâmpago: ensina a
+       palavra + 2 amigas e cobra as três embaralhadas. Só no erro (quem sabe
+       passa direto) e uma vez por palavra na sessão. */
+    state.vseen = state.vseen || [];
+    let vles = null;
+    if(!state.practice && !state.reinf && !q.review && !q.inter && state.qWrong === 1
+       && q.kind === "opts" && q.dkey && (t==="en" || t==="de")
+       && !(state.vq && state.vq.length) && !state.vseen.includes(q.dkey)){
+      vles = vocabGroup(t, q.dkey.slice(2));
+      if(vles){
+        const pfx = t==="en" ? "E:" : "D:";
+        vles.forEach(it => state.vseen.push(pfx + it.v));
+        state.vq = shuffle(vles.map(it => it.v)); /* inverte as ordens: cobra embaralhado */
+      }
+    }
+    if(vles) speak(parts, ()=> setTimeout(()=> playVocabLesson(t, vles,
+      ()=>{ showScreen("screen-game"); nextQuestion(); }), 700));
+    else speak(parts, ()=> setTimeout(nextQuestion, 700));
   }
   /* muitos erros no nível → sugerir revisão (avaliação do erro) */
   if(!state.practice && state.levelErrors >= 6 && !state.reviewSuggested && curLevel() > 1){
@@ -3302,6 +3327,30 @@ function langLesson(track, lv){
       sc(lsRow(lsE("👑")+lsE(en?"🌎":"🥨",.4)), (en?"English":"Deutsch")+" Master!", `Você chegou no último nível de ${langName}! Agora mistura tudo: cores, bichos, comidas, números e frases! Vamos!`)];
   }
   return null;
+}
+
+/* v3.39 — aulinha relâmpago de vocabulário: a palavra errada + 2 amigas do
+   mesmo grupo. Toca no meio do nível, sem marcar p.les (noMark). */
+function vocabLessonL(track, items){
+  const en = track==="en";
+  const L = en? enT : deT;
+  return { scenes: [
+    sc(lsRow(lsE("🦉")+lsE("💡",.45)), "Aulinha relâmpago!",
+      `Vem cá que eu te ensino rapidinho! São três palavrinhas em ${en?"inglês":"alemão"}. Escute e repita bem alto comigo!`),
+    ...items.map(it => sc(lsRow(lsB(it.v)+lsE(it.d,.5)), `${it.v}! Repita em voz alta!`,
+      [L(it.v+"!"), ptT("Fala você também:"), L(it.v+"!")])),
+    sc(lsE("💪"), "Agora mostra que aprendeu!",
+      "Agora eu vou perguntar essas três palavrinhas, todas misturadas! Vamos lá!")
+  ]};
+}
+function playVocabLesson(track, items, after){
+  stopMic();
+  lesson = { L: vocabLessonL(track, items), track, lv: curLevel(), ix:0, gen:0, after, noMark:true };
+  $("#lesson-name").textContent = "Aulinha: " + items.map(i=>i.v).join(" · ");
+  $("#lesson-sub").textContent = `${TRACKS[track].icon} ${TRACKS[track].name} · Professora Corujinha`;
+  $("#lesson-dots").innerHTML = lesson.L.scenes.map(()=>"<span></span>").join("");
+  showScreen("screen-lesson");
+  lessonScene();
 }
 
 function playLesson(track, lv, after, noMark){
@@ -5034,6 +5083,45 @@ function vocabPick(pool, pfx){
   const need = pool.filter(x => (dm[pfx + x.v]||0) < MASTERY_DEEP);
   return need.length ? pick(need) : pick(pool);
 }
+/* v3.39 — aulinha de vocabulário: errou uma palavra de inglês/alemão → a
+   Corujinha ensina a palavra errada + 2 amigas do mesmo grupo e depois cobra
+   as três embaralhadas. Só aparece no erro: quem sabe passa direto. */
+const VOCAB_POOLS = {
+  en: [EN_COLORS_X, EN_ANIMALS_X, EN_FOOD_X, EN_THINGS_X],
+  de: [DE_COLORS_X, DE_ANIMALS_X, DE_FOOD_X, DE_THINGS_X]
+};
+function vocabPoolOf(track, word){
+  return (VOCAB_POOLS[track]||[]).find(pl => pl.some(it => it.v === word)) || null;
+}
+function vocabGroup(track, word){
+  const pool = vocabPoolOf(track, word);
+  if(!pool) return null;
+  const item = pool.find(it => it.v === word);
+  const pfx = track==="en" ? "E:" : "D:";
+  const dm = (P() && P().dmast) || {};
+  /* 2 amigas do mesmo grupo — primeiro as que a criança ainda não domina */
+  const mates = shuffle(pool.filter(it => it.v !== word))
+    .sort((a,b) => (dm[pfx+a.v]||0) - (dm[pfx+b.v]||0))
+    .slice(0,2);
+  return [item, ...mates];
+}
+/* cobrança da aulinha: pergunta de escuta mirando UMA palavra específica */
+function vocabQuizQ(track, word){
+  const en = track==="en";
+  const pool = vocabPoolOf(track, word);
+  const item = pool.find(it => it.v === word);
+  const T = en? enT : deT;
+  return {
+    kind:"opts", prompt:"💡 Da aulinha: ouça e toque na figura!",
+    visual:`<span class="big-emoji" style="font-size:clamp(40px,10vw,60px);">👂</span>`,
+    speech:[ptT("Da aulinha! Encontre:"), T(item.v+"!")],
+    hintSpeech: T(item.v+"! "+item.v+"!"),
+    okSpeech:[T(item.v+"!")],
+    optClass:"emoji-opt",
+    options: withSay(makeOpts(item, pool, 3, x=>x.d), pool, en?"en-US":"de-DE"),
+    dkey:(en?"E:":"D:")+item.v
+  };
+}
 function enListenQ(pool, nOpts, instr){
   const item = vocabPick(pool, "E:");
   return {
@@ -5878,6 +5966,7 @@ function openParents(){
     <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.36:</b> o Inglês 🌎 e o Alemão 🥨 agora têm <b>domínio por palavra</b>, igual às letras e contas: cada palavra precisa de <b>3 acertos limpos</b> (ouvindo, lendo ou falando no microfone 🎤) pra ser dominada, o jogo <b>prioriza as palavras que a criança ainda não domina</b>, palavra dominada entra na <b>revisão espaçada</b> (volta em 1, 7 e 30 dias), e o <b>mapa de vocabulário</b> apareceu aqui embaixo: cores, animais, comidas e coisas nas duas línguas, verde = dominada.</p>
     <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.37:</b> jogar virou hábito: a <b>sequência de dias 🔥</b> dá um bônus de moedas <b>crescente</b> na primeira jogada de cada dia (+5 no 1º dia, +10 no 2º... até +35 do 7º dia em diante — pular um dia recomeça do 1), o foguinho 🔥 aparece no topo enquanto a sequência está viva, e o painel ganhou o <b>resumo da semana</b> aqui em cima: acertos, erros, aproveitamento, moedas e conquistas 🏅 de cada um dos últimos 7 dias, com a sequência atual e o recorde.</p>
     <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.38:</b> a trilha <b>Curiosidades 🔬 dobrou</b>: agora são <b>16 temas</b> — oceano 🌊, céu e clima ⛅, planeta Terra 🌋, transportes 🚗, esportes ⚽, música 🎵, mundo 🌍 e comidas 🍿, além dos 8 antigos com mais perguntas — e o nível Mestre mistura tudo. E o progresso ficou mais protegido: passou <b>14 dias sem salvar um arquivo</b>, aparece um <b>lembrete de backup</b> 💾 na tela inicial — um toque no "Salvar agora" e o arquivo é baixado na hora (a data do último backup aparece aqui em cima).</p>
+    <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.39:</b> ninguém mais cai numa palavra que nunca viu: errou uma palavra no Inglês 🌎 ou no Alemão 🥨, a Professora Corujinha chama na hora pra uma <b>aulinha relâmpago 💡</b> de <b>3 palavrinhas</b> — a que errou + 2 amigas do mesmo grupo (priorizando as que a criança ainda não domina) — e logo depois <b>cobra as três embaralhadas</b>, pra mostrar que aprendeu de verdade. Quem acerta nem vê aulinha: passa direto, sem travar quem já sabe.</p>
     <h3>💡 Dicas</h3>
     <ul>
       <li>Use <b>Chrome ou Edge</b> para a melhor voz em português e inglês.</li>
