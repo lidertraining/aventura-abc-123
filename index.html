@@ -1458,11 +1458,23 @@ const PK_PT = [
   ["AMIGO",["A","MI","GO"],133,"Eevee","O Eevee é seu amigo"]
 ];
 
-/* ===== TRILHA KIDS 🧸 (v3.29) — pros bem pequenos (3 anos): números 1-10
-   um por um (1, 2, 3 → brincar misturado → 4, 5, 6...) e depois as vogais
-   A, E, I, O, U com palavrinhas ilustradas (A de ABELHA 🐝). Sem dkey:
-   cada acerto avança — níveis curtinhos pra atenção de criança pequena. */
+/* ===== TRILHA KIDS 🧸 (v3.29) — pros bem pequenos (3 anos). Etapas bem
+   divididas (v3.40): 1) CORES (o mais concreto primeiro), 2) números 1-10
+   um por um (1, 2, 3 → brincar misturado → 4, 5, 6...), 3) vogais A, E, I,
+   O, U com palavrinhas ilustradas (A de ABELHA 🐝), 4) consciência
+   fonológica + senso numérico. Regra de ouro: a aula de cada nível ensina
+   EXATAMENTE o que o nível cobra. Sem dkey: cada acerto avança. */
+const KIDS_COLORS = [
+  { n:"VERMELHO", f:"vermelha", hex:"#e53935", e:[["❤️","o coração"],["🍎","a maçã"],["🍓","o morango"]] },
+  { n:"AZUL",     f:"azul",     hex:"#1e88e5", e:[["💙","o coração azul"],["🦋","a borboleta"],["💧","a gotinha de água"]] },
+  { n:"AMARELO",  f:"amarela",  hex:"#fdd835", e:[["⭐","a estrela"],["🍌","a banana"],["🌻","o girassol"]] },
+  { n:"VERDE",    f:"verde",    hex:"#43a047", e:[["🐸","o sapo"],["🥦","o brócolis"],["🌳","a árvore"]] },
+  { n:"ROSA",     f:"rosa",     hex:"#f06292", e:[["🌸","a florzinha"],["🐷","o porquinho"],["🎀","o lacinho"]] },
+  { n:"LARANJA",  f:"laranja",  hex:"#fb8c00", e:[["🍊","a laranja"],["🥕","a cenoura"],["🦊","a raposa"]] }
+];
 const KIDS_PLAN = [
+  /* v3.40 — etapa 1: CORES, antes de números e letrinhas */
+  {c:[0,1,2]},{c:[3,4,5]},{cmix:true},
   {n:1},{n:2},{n:3},{mix:[1,2,3]},
   {n:4},{n:5},{n:6},{mix:[4,5,6]},
   {n:7},{n:8},{n:9},{n:10},{mix:[7,8,9,10]},
@@ -1474,6 +1486,7 @@ const KIDS_PLAN = [
   {mix2:2},{master:true}
 ];
 const KIDS_LEVELS = [
+  "Vermelho, Azul e Amarelo ❤️","Verde, Rosa e Laranja 🐸","Brincando com as cores 🌈",
   "Número 1 ☝️","Número 2 ✌️","Número 3 🎈","Brincando com 1, 2, 3 🎪",
   "Número 4 🍀","Número 5 🖐️","Número 6 🐞","Brincando com 4, 5, 6 🎠",
   "Número 7 🌈","Número 8 🐙","Número 9 🎀","Número 10 🙌","Brincando com 7 a 10 🎡",
@@ -3831,9 +3844,56 @@ function kidsAm5Q(){
   };
 }
 
+/* v3.40 — CORES: a aula do nível ensina exatamente as cores que o nível
+   cobra; os distratores também são só de cores já ensinadas. */
+const kidsDot = (hex,sz) => { const s = sz||"clamp(44px,11vw,60px)"; return `<span style="display:inline-block;width:${s};height:${s};border-radius:50%;background:${hex};box-shadow:inset 0 -5px 0 rgba(0,0,0,.14), 0 3px 6px rgba(0,0,0,.15);vertical-align:middle;"></span>`; };
+function kidsColorQ(ids, all){
+  const C = KIDS_COLORS[pick(ids)];
+  const pool = (all||ids).map(i=>KIDS_COLORS[i]);
+  const dotOp = c => ({ label:kidsDot(c.hex), correct:c===C, say:{t:c.n+"!", lang:"pt-BR"} });
+  const dots = () => shuffle([C, ...shuffle(pool.filter(x=>x!==C)).slice(0,2)]).map(dotOp);
+  const r = Math.random();
+  if(r < .4){ /* escuta o nome da cor e toca na bolinha */
+    return {
+      kind:"opts", prompt:`Toque no ${C.n}! 👆`,
+      visual:`<span class="big-emoji">🎨</span>`,
+      speech:[ptT(`Onde está a bolinha da cor ${C.f}? Toque nela!`)],
+      hintSpeech: ptT(`Procure a cor ${C.f}! ${C.e[0][1]} é dessa cor!`),
+      okSpeech:`${wordSay(C.n)}! Muito bem!`,
+      optClass:"emoji-opt",
+      options: dots()
+    };
+  }
+  if(r < .7){ /* vê as figurinhas e descobre a cor delas */
+    return {
+      kind:"opts", prompt:"Que cor é essa? 🎨",
+      visual:`<span class="big-emoji">${C.e.map(x=>x[0]).join("")}</span>`,
+      speech:[ptT(`Olha: ${C.e[0][1]}, ${C.e[1][1]} e ${C.e[2][1]}! Qual é a cor dessas figurinhas? Toque na bolinha!`)],
+      hintSpeech: ptT(`Tudo isso é da cor ${C.f}! Toque na bolinha ${C.f}!`),
+      okSpeech:`É tudo da cor ${C.f}! ${wordSay(C.n)}!`,
+      optClass:"emoji-opt",
+      options: dots()
+    };
+  }
+  /* vê a cor e acha a figurinha dessa cor */
+  const pe = pick(C.e);
+  const cands = shuffle([[C,pe], ...shuffle(pool.filter(x=>x!==C)).slice(0,2).map(o=>[o,pick(o.e)])]);
+  return {
+    kind:"opts", prompt:`Qual é da cor ${C.f}? 🎨`,
+    visual: kidsDot(C.hex),
+    speech:[ptT(`Olha a cor ${C.f}! Qual figurinha é da cor ${C.f}?`)],
+    hintSpeech: ptT(`${pe[1]} é da cor ${C.f}! Toque na figurinha!`),
+    okSpeech:`Isso! ${pe[1]} é da cor ${C.f}!`,
+    optClass:"emoji-opt",
+    options: cands.map(x=>({ label:`<span style="font-size:clamp(34px,9vw,52px);">${x[1][0]}</span>`, correct:x[0]===C, say:{t:x[0].n+"!", lang:"pt-BR"} }))
+  };
+}
+
 function genKids(lv){
-  if(lv>=29) lv = 1 + rand(28); /* Mestre Kids: mistura tudo */
+  if(lv >= KIDS_PLAN.length) lv = 1 + rand(KIDS_PLAN.length - 1); /* Mestre Kids: mistura tudo */
   const pl = KIDS_PLAN[lv-1];
+  if(pl.c) return kidsColorQ(pl.c, KIDS_PLAN.slice(0, lv).flatMap(x=>x.c||[]));
+  if(pl.cmix) return kidsColorQ(KIDS_COLORS.map((_,i)=>i));
   if(pl.n) return kidsNumQ(pl.n);
   if(pl.mix) return kidsNumQ(pick(pl.mix));
   if(pl.v) return kidsVowQ(pl.v);
@@ -3851,6 +3911,12 @@ function genKids(lv){
 function kidsLesson(lv){
   const pl = KIDS_PLAN[lv-1];
   if(!pl) return null;
+  if(pl.c) return pl.c.map(i => { const C = KIDS_COLORS[i];
+    return sc(lsRow(kidsDot(C.hex)+C.e.map((x,k)=>lsE(x[0], .35+k*.35)).join("")), `${C.n}!`,
+      `Olha que cor linda! Essa é a cor ${C.f}! ${C.e[0][1]}, ${C.e[1][1]} e ${C.e[2][1]}: tudo da cor ${C.f}! Fala comigo bem alto: ${wordSay(C.n)}!`); });
+  if(pl.cmix) return [
+    sc(lsRow(KIDS_COLORS.map((C,i)=>`<span class="ls-pop" style="animation-delay:${i*.3}s">${kidsDot(C.hex,"clamp(34px,8vw,46px)")}</span>`).join("")), "Todas as cores juntinhas! 🌈",
+      `Vermelho, azul, amarelo, verde, rosa e laranja! Você já conhece todas! Vamos brincar com as cores misturadas!`)];
   if(pl.master) return [
     sc(lsRow(lsE("👑")+lsE("🧸",.4)), "Mestre Kids!", "Você aprendeu os números e as letrinhas! Agora vamos brincar com tudo misturado! Você é incrível!")];
   if(pl.mix) return [
@@ -3861,14 +3927,16 @@ function kidsLesson(lv){
     sc(lsRow(lsE("👏")+lsE("👏",.4)), "As palavras têm pedacinhos!", "Toda palavra tem pedacinhos! Escute: BO... LA! Bata uma palminha pra cada pedacinho: BO, LA! Duas palminhas!"),
     sc(lsWord("BANANA","🍌"), "BA-NA-NA: três palminhas!", "BA... NA... NA! Três palminhas! Escute a palavra e bata palminhas comigo!")];
   if(pl.rhyme) return [
-    sc(lsRow(lsE("🍞")+lsE("✋",.4)), "PÃO e MÃO rimam!", "Escute: PÃO... MÃO! Terminam com o mesmo sonzinho! Quando o fim é igualzinho, a gente diz que RIMA!"),
-    sc(lsE("🎵"), "Rimar é quase cantar!", "GATO e PATO! BOLA e SACOLA! Rimar é quase uma música! Escute o fim das palavras e ache a rima!")];
+    sc(lsRow(lsE("🍞")+lsE("✋",.4)+lsE("🎈",.8)), "PÃO, MÃO e BALÃO rimam!", "Escute: PÃO... MÃO... BALÃO! Terminam com o mesmo sonzinho! Quando o fim é igualzinho, a gente diz que RIMA!"),
+    sc(lsRow(lsE("🐱")+lsE("🦆",.3)+lsE("⚽",.6)+lsE("🧴",.9)), "GATO e PATO! BOLA e COLA!", "Olha mais rimas: GATO, PATO, RATO e SAPATO! BOLA, COLA e SACOLA! VELA, PANELA e JANELA!"),
+    sc(lsRow(lsE("💍")+lsE("📄",.3)+lsE("🐦",.6)+lsE("🐬",.9)), "Rimar é quase cantar! 🎵", "E ainda tem: ANEL, PASTEL e PAPEL! PASSARINHO, GOLFINHO e CARRINHO! Escute o fim das palavras e ache a rima!")];
   if(pl.flash) return [
     sc(lsRow(lsE("👀")+lsE("⚡",.4)), "Seu olho é rápido!", "Seu olho é muito esperto! Ele consegue VER quantos tem, sem nem contar! Igual quando você olha um dado!"),
     sc(lsCount(pl.flash>3?5:3,"🔵",.25), "Olhe... e já sabe!", "Os pontinhos vão aparecer e se esconder rapidinho! Olhe bem... e toque no número que o seu olho viu!")];
   if(pl.snd) return [
     sc(lsRow(lsE("🐒")+lsE("🧳",.4)), "MACACO e MALA começam igual!", "Escute o comecinho: mmm, MACACO! mmm, MALA! Os dois começam com o mesmo sominho: mmm!"),
-    sc(lsE("🗣️"), "Escute o comecinho!", "Toda palavra começa com um sominho! Escute bem o comecinho e ache a figurinha que começa igual!")];
+    sc(lsRow(lsE("🐸")+lsE("☀️",.3)+lsE("🌙",.6)+lsE("🐺",.9)), "sss de SAPO! lll de LUA!", "Cada sominho tem suas palavras: sss de SAPO, SINO e SOL! lll de LUA, LOBO e LEITE!"),
+    sc(lsRow(lsE("🧚")+lsE("🚀",.3)+lsE("🐮",.6)+lsE("🚢",.9)), "Escute o comecinho! 🗣️", "fff de FADA e FOGUETE! vvv de VACA e VELA! nnn de NAVIO e NUVEM! Escute bem o comecinho e ache a figurinha que começa igual!")];
   if(pl.am5) return [
     sc(lsRow(lsE("🖐️")), "A mãozinha tem 5 dedinhos!", "Olha a sua mãozinha: ela tem CINCO dedinhos! O cinco é um amigão dos números!"),
     sc(tenFrame(3,5), "Tem 3... faltam 2!", "Olha a casinha do cinco: tem três bolinhas! Faltam DUAS pra encher! O três e o dois são amigos do cinco!")];
@@ -3885,7 +3953,7 @@ function kidsLesson(lv){
   return [
     sc(lsB(L), `Essa é a letrinha ${L}!`, `Olha que linda! Essa é a letrinha ${nm}! Fala comigo bem alto: ${nm}!`),
     sc(lsWord(ws[0][0], ws[0][1]), `${L} de ${ws[0][0]}! ${ws[0][1]}`, `${nm} de ${wordSay(ws[0][0])}! Escuta o comecinho: ${nm}... ${wordSay(ws[0][0])}!`),
-    sc(lsRow(lsE(ws[1][1])+lsE(ws[2][1],.4)), `${L} de ${ws[1][0]} e ${ws[2][0]}!`, `E também ${nm} de ${wordSay(ws[1][0])}, e ${nm} de ${wordSay(ws[2][0])}! Quando você vir a letrinha ${nm}, fala o nome dela bem alto!`)];
+    sc(lsRow(lsE(ws[1][1])+lsE(ws[2][1],.4)+lsE(ws[3][1],.8)), `${L} de ${ws[1][0]}, ${ws[2][0]} e ${ws[3][0]}!`, `E também ${nm} de ${wordSay(ws[1][0])}, ${nm} de ${wordSay(ws[2][0])}, e ${nm} de ${wordSay(ws[3][0])}! Quando você vir a letrinha ${nm}, fala o nome dela bem alto!`)];
 }
 
 function genFor(track, lv){
@@ -5967,6 +6035,7 @@ function openParents(){
     <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.37:</b> jogar virou hábito: a <b>sequência de dias 🔥</b> dá um bônus de moedas <b>crescente</b> na primeira jogada de cada dia (+5 no 1º dia, +10 no 2º... até +35 do 7º dia em diante — pular um dia recomeça do 1), o foguinho 🔥 aparece no topo enquanto a sequência está viva, e o painel ganhou o <b>resumo da semana</b> aqui em cima: acertos, erros, aproveitamento, moedas e conquistas 🏅 de cada um dos últimos 7 dias, com a sequência atual e o recorde.</p>
     <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.38:</b> a trilha <b>Curiosidades 🔬 dobrou</b>: agora são <b>16 temas</b> — oceano 🌊, céu e clima ⛅, planeta Terra 🌋, transportes 🚗, esportes ⚽, música 🎵, mundo 🌍 e comidas 🍿, além dos 8 antigos com mais perguntas — e o nível Mestre mistura tudo. E o progresso ficou mais protegido: passou <b>14 dias sem salvar um arquivo</b>, aparece um <b>lembrete de backup</b> 💾 na tela inicial — um toque no "Salvar agora" e o arquivo é baixado na hora (a data do último backup aparece aqui em cima).</p>
     <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.39:</b> ninguém mais cai numa palavra que nunca viu: errou uma palavra no Inglês 🌎 ou no Alemão 🥨, a Professora Corujinha chama na hora pra uma <b>aulinha relâmpago 💡</b> de <b>3 palavrinhas</b> — a que errou + 2 amigas do mesmo grupo (priorizando as que a criança ainda não domina) — e logo depois <b>cobra as três embaralhadas</b>, pra mostrar que aprendeu de verdade. Quem acerta nem vê aulinha: passa direto, sem travar quem já sabe.</p>
+    <p style="font-size:.9em;opacity:.85;">🆕 <b>v3.40:</b> o Kids 🧸 agora começa do comecinho de verdade: antes dos números e das letrinhas, a criança aprende as <b>cores 🌈</b> — vermelho, azul e amarelo ❤️, depois verde, rosa e laranja 🐸, e por fim todas misturadas. E vale a regra de ouro em todas as fases: <b>a aula ensina exatamente o que a fase cobra</b> — as palavrinhas das vogais agora aparecem todas na aula, e as aulinhas de rima 🎵 e de sominho 🗣️ apresentam todas as palavras antes de brincar. Etapas bem divididas: cores → números → letrinhas → sons.</p>
     <h3>💡 Dicas</h3>
     <ul>
       <li>Use <b>Chrome ou Edge</b> para a melhor voz em português e inglês.</li>
