@@ -1674,7 +1674,7 @@ function freshTrackState(){ return { lv:{pt:1,math:1,en:1,de:1,cur:1,pk:1,kids:1
 
 function newProfile(name, avatar, bday){
   const t = freshTrackState();
-  return { name, avatar, bday: bday||null, coins:0, pcoins:0, stickers:[], stickerSet:"classic", lv:t.lv, hi:{pt:1,math:1,en:1,de:1,cur:1,pk:1,kids:1}, prog:t.prog, stats:t.stats, mast:{}, dmast:{}, srs:{}, daylog:{}, dstreak:{n:0,best:0,last:null}, pv:4, mv:1, rm:2, ra:2, rf:2, rfp:1, pkv:3, rq:{pt:[],math:[],en:[],de:[],cur:[],pk:[],kids:[]}, deep:{pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0}, les:{pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0}, ext:{pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0} };
+  return { name, avatar, bday: bday||null, coins:0, pcoins:0, stickers:[], stickerSet:"classic", lv:t.lv, hi:{pt:1,math:1,en:1,de:1,cur:1,pk:1,kids:1}, prog:t.prog, stats:t.stats, mast:{}, dmast:{}, srs:{}, daylog:{}, dstreak:{n:0,best:0,last:null}, pv:4, mv:1, rm:2, ra:2, rf:2, rfp:1, pkv:3, rz41:1, rq:{pt:[],math:[],en:[],de:[],cur:[],pk:[],kids:[]}, deep:{pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0}, les:{pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0}, ext:{pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0} };
 }
 
 /* v3.25 — idade do perfil pela data de nascimento (null = não informada).
@@ -1810,6 +1810,22 @@ function migrateProfile(p){
     if(p.rfp==null){
       if((p.rfv||0) > 0) p.coins = Math.max(0, p.coins - p.rfv);
       p.rfp = 1;
+    }
+    /* v3.41 — recomeço da Lisa (uma vez só): zera níveis, recordes, estatísticas,
+       domínio, revisões e sequência de dias pra começar do zerinho — as figurinhas
+       e as moedinhas 🪙⚡ ficam todinhas com ela */
+    if(p.rz41==null){
+      if(norm(p.name)==="lisa"){
+        const t = freshTrackState();
+        p.lv = t.lv; p.prog = t.prog; p.stats = t.stats;
+        p.hi = {pt:1,math:1,en:1,de:1,cur:1,pk:1,kids:1};
+        p.mast = {}; p.dmast = {}; p.srs = {}; p.daylog = {}; p.dstreak = {n:0,best:0,last:null};
+        p.rq = {pt:[],math:[],en:[],de:[],cur:[],pk:[],kids:[]};
+        p.deep = {pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0};
+        p.les = {pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0};
+        p.ext = {pt:0,math:0,en:0,de:0,cur:0,pk:0,kids:0};
+      }
+      p.rz41 = 1;
     }
     delete p.redo;
     return p;
